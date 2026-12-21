@@ -15,14 +15,14 @@ An Obsidian plugin for multi-device synchronization using Cloudflare R2.
 - 📤 **Upload Files** - Upload local Markdown files to R2 bucket
 - 📥 **Download Files** - Download files from R2 bucket to local
 - 🔄 **Bidirectional Sync** - Automatically detect local and remote differences for two-way sync, now with mtime-based change detection
-- 🗑️ **Delete Sync** - Track file deletions and sync them across devices
+- 🗑️ **Deletion review** - Review missing files in Sync Analysis before deleting from R2
 - 🔍 **Sync Analysis** - Analyze differences between local and remote files before syncing, with selective upload/download/delete
 - ⏰ **Auto Sync** - Support for setting automatic sync intervals with mutex protection to prevent concurrent syncs
 - 💾 **Sync on Save** - Automatically sync when file is saved (with loop prevention)
 - 📁 **Folder Sync** - Option to sync specific folders or the entire vault
 - 🖼️ **Image Sync** - Support for syncing image files (png, jpg, gif, webp, svg, etc.)
 - 🌐 **Multi-language** - Support for English and Chinese interface
-- 📊 **Sync Strategies** - Multiple sync strategies to choose from, with correct conflict resolution for local-first and remote-first
+- 📊 **Sync Strategies** - Choose between bidirectional, one-way and overwrite strategies
 - 📄 **Right-click Upload** - Upload individual files via the file explorer context menu
 - ⌨️ **Upload Current File** - Command palette command to quickly upload the active file
 - 📦 **Pagination Support** - Handles buckets with more than 1000 files
@@ -72,8 +72,8 @@ An Obsidian plugin for multi-device synchronization using Cloudflare R2.
 | **Bidirectional** | Sync both ways, track deletions (default) |
 | **Upload only** | Only upload local files to R2 |
 | **Download only** | Only download R2 files to local |
-| **Local first** | Local files take priority on conflict |
-| **Remote first** | Remote files take priority on conflict |
+| **Local first** | Overwrite matching remote files with local copies |
+| **Remote first** | Overwrite matching local files with remote copies |
 
 ### Usage
 
@@ -109,7 +109,7 @@ Click the cloud icon in the left ribbon for quick bidirectional sync.
 ### Notes
 
 1. Backup your notes before first use
-2. File deletions are tracked and synced across devices
+2. Bidirectional sync skips tracked files missing on one side. Use Sync Analysis to review them; remote deletion requires confirmation.
 3. Keep your API keys secure and do not share them
 4. Image sync needs to be enabled in settings
 
@@ -130,14 +130,14 @@ MIT License
 - 📤 **上传文件** - 将本地 Markdown 文件上传到 R2 存储桶
 - 📥 **下载文件** - 从 R2 存储桶下载文件到本地
 - 🔄 **双向同步** - 自动检测本地和远程差异进行双向同步，支持基于修改时间的变更检测
-- 🗑️ **删除同步** - 跟踪文件删除并在设备间同步删除操作
+- 🗑️ **删除保护** - 在同步分析中核对缺失文件，手动确认后才删除远端文件
 - 🔍 **同步分析** - 在同步前分析本地和远程文件的差异，支持选择性上传/下载/删除
 - ⏰ **自动同步** - 支持设置自动同步间隔，带互斥锁防止并发同步
 - 💾 **保存时同步** - 文件保存时自动同步（带循环触发防护）
 - 📁 **文件夹同步** - 可选择同步特定文件夹或整个仓库
 - 🖼️ **图片同步** - 支持同步图片文件（png、jpg、gif、webp、svg 等）
 - 🌐 **多语言** - 支持中英文界面
-- 📊 **同步策略** - 多种同步策略可选，本地优先/远程优先策略正确处理冲突
+- 📊 **同步策略** - 支持双向、单向及指定一端覆盖另一端的策略
 - 📄 **右键上传** - 通过文件管理器右键菜单上传单个文件
 - ⌨️ **上传当前文件** - 命令面板命令快速上传当前活动文件
 - 📦 **分页支持** - 支持存储桶中超过 1000 个文件的场景
@@ -187,8 +187,8 @@ MIT License
 | **双向同步** | 双向同步，跟踪删除操作（默认） |
 | **仅上传** | 仅上传本地文件到 R2 |
 | **仅下载** | 仅下载 R2 文件到本地 |
-| **本地优先** | 冲突时本地文件优先 |
-| **远程优先** | 冲突时远程文件优先 |
+| **本地优先** | 用本地文件覆盖远端同路径文件 |
+| **远程优先** | 用远端文件覆盖本地同路径文件 |
 
 ### 使用方法
 
@@ -224,7 +224,7 @@ MIT License
 ### 注意事项
 
 1. 首次使用建议先备份笔记
-2. 文件删除会被跟踪并在设备间同步
+2. 双向同步会跳过已跟踪但单侧缺失的文件。在同步分析中可恢复本地文件、确认删除远端文件或重新上传本地文件。
 3. 请妥善保管 API 密钥，不要泄露
 4. 图片同步需要在设置中启用
 
@@ -235,6 +235,13 @@ MIT License
 ---
 
 ## Changelog
+
+### v1.3.1
+
+- **升级前请备份两端并暂停自动同步。** 旧版记录未绑定同步目标，升级或更换 Endpoint、Bucket、本地目录后会重新建立基准。首次双向同步会复制单侧文件（之前删除的文件可能重新出现），同路径文件仅记录本地修改时间，不比较内容。请先核对两端版本。
+- 双向同步不再自动删除远端文件。仅下载模式禁止上传及远端删除。列表解析或分页不完整时中止同步。
+- **Before upgrading**, back up both sides and pause automatic sync. Upgrading or changing the endpoint, bucket or local folder resets tracking. Initial bidirectional sync copies one-sided files, including possible old deletions. Matching paths only establish a local mtime baseline; compare contents manually.
+- Remote deletion requires explicit confirmation. Download-only mode blocks remote writes. Incomplete R2 listings stop sync.
 
 ### v1.3.0
 

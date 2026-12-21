@@ -15,6 +15,7 @@ interface R2SyncSettings {
     syncInterval: number;
     language: Language;
     syncedFiles: string[];
+    syncScope?: string;
     syncOnSave: boolean;
     syncStrategy: SyncStrategy;
     syncImages: boolean;
@@ -72,9 +73,13 @@ const en = {
     analyzeTitle: 'Sync Analysis',
     analyzeLocalOnly: 'Local only (need upload)',
     analyzeRemoteOnly: 'Remote only (need download)',
-    analyzeBoth: 'Both sides (synced)',
-    analyzeDeleted: 'Deleted (will be removed)',
-    analyzeNoDiff: 'No differences found. All files are in sync.',
+    analyzeBoth: 'Same path (content not compared)',
+    analyzeDeleted: 'Missing locally (review before deleting from R2)',
+    analyzeNoDiff: 'No path differences found. Contents were not compared.',
+    review: (count: number) => `${count} missing files skipped. Review in Sync Analysis.`,
+    blocked: 'Operation blocked. Check the sync mode and run Sync Analysis again.',
+    incomplete: 'Incomplete R2 listing. Sync stopped.',
+    confirmDelete: (count: number) => `Permanently delete ${count} R2 objects? Remote edits will also be lost.`,
     analyzeSummary: (local: number, remote: number, upload: number, download: number, deleted: number) =>
         `Local: ${local} files | Remote: ${remote} files | To upload: ${upload} | To download: ${download} | To delete: ${deleted}`,
     selectAll: 'Select all',
@@ -82,6 +87,7 @@ const en = {
     uploadSelected: 'Upload selected',
     downloadSelected: 'Download selected',
     deleteSelected: 'Delete selected',
+    restoreSelected: 'Restore selected missing local files',
     noSelection: 'Please select at least one file',
     uploadSuccess: (count: number) => `Successfully uploaded ${count} file(s)`,
     downloadSuccess: (count: number) => `Successfully downloaded ${count} file(s)`,
@@ -169,9 +175,13 @@ const zh = {
     analyzeTitle: '同步分析',
     analyzeLocalOnly: '仅本地（需上传）',
     analyzeRemoteOnly: '仅远程（需下载）',
-    analyzeBoth: '双方都有（已同步）',
-    analyzeDeleted: '已删除（将被移除）',
-    analyzeNoDiff: '未发现差异，所有文件已同步。',
+    analyzeBoth: '路径相同（未比较内容）',
+    analyzeDeleted: '本地缺失（删除远端前请核对）',
+    review: (count: number) => `已跳过 ${count} 个单侧缺失文件，请在同步分析中核对。`,
+    blocked: '操作已阻止，请检查同步模式并重新运行同步分析。',
+    incomplete: '远端列表不完整，已停止同步。',
+    confirmDelete: (count: number) => `永久删除 R2 上的 ${count} 个文件？远端的新修改也会丢失。`,
+    analyzeNoDiff: '文件路径一致，尚未比较文件内容。',
     analyzeSummary: (local: number, remote: number, upload: number, download: number, deleted: number) =>
         `本地: ${local} 个文件 | 远程: ${remote} 个文件 | 待上传: ${upload} | 待下载: ${download} | 待删除: ${deleted}`,
     selectAll: '全选',
@@ -179,6 +189,7 @@ const zh = {
     uploadSelected: '上传选中',
     downloadSelected: '下载选中',
     deleteSelected: '删除选中',
+    restoreSelected: '恢复选中的本地缺失文件',
     noSelection: '请至少选择一个文件',
     uploadSuccess: (count: number) => `成功上传 ${count} 个文件`,
     downloadSuccess: (count: number) => `成功下载 ${count} 个文件`,
@@ -241,6 +252,21 @@ export default class R2SyncPlugin extends Plugin {
     settings: R2SyncSettings;
     syncIntervalId: number | null = null;
     private isSyncing = false;
+    private activeTransfers = 0;
+    private tracked = new Set<string>();
+
+    get busy(): boolean {
+        return this.isSyncing || this.activeTransfers > 0;
+    }
+
+    async runTransfer(action: () => Promise<void>) {
+        this.activeTransfers++;
+        try {
+            await action();
+        } finally {
+            this.activeTransfers--;
+        }
+    }
     private recentlyDownloaded = new Set<string>();
     private downloadClearTimeout: number | null = null;
 
@@ -252,13 +278,13 @@ export default class R2SyncPlugin extends Plugin {
         // Register file menu for right-click upload
         this.registerEvent(
             this.app.workspace.on('file-menu', (menu, file) => {
-                if (file instanceof TFile && this.isSyncableFile(file)) {
+                if (file instanceof TFile && this.settings.syncStrategy !== 'download-only' && this.isSyncableFile(file)) {
                     const i18n = t(this.settings.language);
                     menu.addItem((item) => {
                         item.setTitle(i18n.cmdUploadSelected)
                             .setIcon('upload-cloud')
                             .onClick(() => {
-                                void this.uploadSingleFile(file);
+                                void this.runTransfer(() => this.uploadSingleFile(file));
                             });
                     });
                 }
@@ -275,12 +301,12 @@ export default class R2SyncPlugin extends Plugin {
 
         this.registerEvent(
             this.app.vault.on('modify', (file) => {
-                if (file instanceof TFile && this.settings.syncOnSave && this.shouldSyncFile(file)) {
+                if (file instanceof TFile && this.settings.syncOnSave && this.settings.syncStrategy !== 'download-only' && this.shouldSyncFile(file)) {
                     const relativePath = this.getRelativePath(file.path);
                     if (this.recentlyDownloaded.has(relativePath)) {
                         return;
                     }
-                    void this.syncFile(file);
+                    void this.runTransfer(() => this.syncFile(file));
                 }
             })
         );
@@ -295,13 +321,23 @@ export default class R2SyncPlugin extends Plugin {
 
     async loadSettings() {
         this.settings = Object.assign({}, DEFAULT_SETTINGS, await this.loadData() as Partial<R2SyncSettings>);
-        // Backward compatibility: ensure syncedFileMtimes exists
-        if (!this.settings.syncedFileMtimes) {
+        this.tracked = new Set(this.settings.syncedFiles);
+        this.refreshScope();
+    }
+
+    refreshScope() {
+        const scope = JSON.stringify([this.cleanEndpoint(), this.settings.bucketName, this.settings.syncFolder]);
+        if (scope !== this.settings.syncScope) {
+            this.settings.syncScope = scope;
+            this.tracked.clear();
+            this.settings.syncedFiles = [];
             this.settings.syncedFileMtimes = {};
+            this.recentlyDownloaded.clear();
         }
     }
 
     async saveSettings() {
+        this.settings.syncedFiles = [...this.tracked];
         await this.saveData(this.settings);
     }
 
@@ -346,7 +382,7 @@ export default class R2SyncPlugin extends Plugin {
                 const file = this.app.workspace.getActiveFile();
                 if (file) {
                     if (!checking) {
-                        void this.uploadSingleFile(file);
+                        void this.runTransfer(() => this.uploadSingleFile(file));
                     }
                     return true;
                 }
@@ -415,9 +451,13 @@ export default class R2SyncPlugin extends Plugin {
     }
 
     async uploadAll() {
+        if (this.settings.syncStrategy === 'download-only') {
+            new Notice(t(this.settings.language).blocked);
+            return;
+        }
         const i18n = t(this.settings.language);
 
-        if (this.isSyncing) {
+        if (this.busy) {
             new Notice(i18n.syncInProgress);
             return;
         }
@@ -473,7 +513,7 @@ export default class R2SyncPlugin extends Plugin {
     async downloadAll() {
         const i18n = t(this.settings.language);
 
-        if (this.isSyncing) {
+        if (this.busy) {
             new Notice(i18n.syncInProgress);
             return;
         }
@@ -524,7 +564,7 @@ export default class R2SyncPlugin extends Plugin {
     async sync() {
         const i18n = t(this.settings.language);
 
-        if (this.isSyncing) {
+        if (this.busy) {
             new Notice(i18n.syncInProgress);
             return;
         }
@@ -554,9 +594,8 @@ export default class R2SyncPlugin extends Plugin {
 
             let uploaded = 0;
             let downloaded = 0;
-            let deleted = 0;
+            let skipped = 0;
             const errors: string[] = [];
-            const newSyncedFiles: string[] = [];
 
             switch (this.settings.syncStrategy) {
                 case 'upload-only':
@@ -565,7 +604,6 @@ export default class R2SyncPlugin extends Plugin {
                         try {
                             await this.uploadFileToR2(file, relativePath);
                             uploaded++;
-                            newSyncedFiles.push(relativePath);
                             this.markFileSynced(file, relativePath);
                         } catch (e) {
                             const errorMsg = e instanceof Error ? e.message : String(e);
@@ -579,7 +617,6 @@ export default class R2SyncPlugin extends Plugin {
                         try {
                             await this.downloadFileFromR2(key);
                             downloaded++;
-                            newSyncedFiles.push(key);
                         } catch (e) {
                             const errorMsg = e instanceof Error ? e.message : String(e);
                             errors.push(`Download ${key}: ${errorMsg}`);
@@ -593,7 +630,6 @@ export default class R2SyncPlugin extends Plugin {
                         try {
                             await this.uploadFileToR2(file, relativePath);
                             uploaded++;
-                            newSyncedFiles.push(relativePath);
                             this.markFileSynced(file, relativePath);
                         } catch (e) {
                             const errorMsg = e instanceof Error ? e.message : String(e);
@@ -605,7 +641,6 @@ export default class R2SyncPlugin extends Plugin {
                             try {
                                 await this.downloadFileFromR2(key);
                                 downloaded++;
-                                newSyncedFiles.push(key);
                             } catch (e) {
                                 const errorMsg = e instanceof Error ? e.message : String(e);
                                 errors.push(`Download ${key}: ${errorMsg}`);
@@ -619,7 +654,6 @@ export default class R2SyncPlugin extends Plugin {
                         try {
                             await this.downloadFileFromR2(key);
                             downloaded++;
-                            newSyncedFiles.push(key);
                         } catch (e) {
                             const errorMsg = e instanceof Error ? e.message : String(e);
                             errors.push(`Download ${key}: ${errorMsg}`);
@@ -631,7 +665,6 @@ export default class R2SyncPlugin extends Plugin {
                             try {
                                 await this.uploadFileToR2(file, relativePath);
                                 uploaded++;
-                                newSyncedFiles.push(relativePath);
                                 this.markFileSynced(file, relativePath);
                             } catch (e) {
                                 const errorMsg = e instanceof Error ? e.message : String(e);
@@ -646,9 +679,12 @@ export default class R2SyncPlugin extends Plugin {
                     // Process local files
                     for (const file of localFiles) {
                         const relativePath = this.getRelativePath(file.path);
-                        newSyncedFiles.push(relativePath);
 
                         if (!remotePaths.has(relativePath)) {
+                            if (previouslySynced.has(relativePath)) {
+                                skipped++;
+                                continue;
+                            }
                             // Local only → upload
                             try {
                                 await this.uploadFileToR2(file, relativePath);
@@ -682,22 +718,12 @@ export default class R2SyncPlugin extends Plugin {
                     for (const key of remoteFiles) {
                         if (!localPaths.has(key)) {
                             if (previouslySynced.has(key)) {
-                                // Was synced before, now deleted locally → delete from remote
-                                try {
-                                    await this.deleteFromR2(key);
-                                    deleted++;
-                                    this.removeFileSynced(key);
-                                } catch (e) {
-                                    const errorMsg = e instanceof Error ? e.message : String(e);
-                                    errors.push(`Delete remote ${key}: ${errorMsg}`);
-                                    newSyncedFiles.push(key);
-                                }
+                                skipped++;
                             } else {
                                 // New remote file → download
                                 try {
                                     await this.downloadFileFromR2(key);
                                     downloaded++;
-                                    newSyncedFiles.push(key);
                                 } catch (e) {
                                     const errorMsg = e instanceof Error ? e.message : String(e);
                                     errors.push(`Download ${key}: ${errorMsg}`);
@@ -715,12 +741,12 @@ export default class R2SyncPlugin extends Plugin {
                     break;
             }
 
-            this.settings.syncedFiles = newSyncedFiles;
             await this.saveSettings();
 
             syncingNotice.hide();
 
-            let message = i18n.syncComplete(uploaded, downloaded, deleted, errors.length);
+            let message = i18n.syncComplete(uploaded, downloaded, 0, errors.length);
+            if (skipped) message += `\n${i18n.review(skipped)}`;
             if (errors.length > 0) {
                 message += `\n\n${i18n.errorDetails}:\n${errors.slice(0, 5).join('\n')}`;
                 if (errors.length > 5) {
@@ -738,6 +764,10 @@ export default class R2SyncPlugin extends Plugin {
     }
 
     async analyzeDiff() {
+        await this.runTransfer(() => this.scanDiff());
+    }
+
+    private async scanDiff() {
         const i18n = t(this.settings.language);
         if (!this.isConfigured()) {
             new Notice(i18n.configFirst);
@@ -809,7 +839,7 @@ export default class R2SyncPlugin extends Plugin {
     }
 
     async syncFile(file: TFile): Promise<void> {
-        if (!this.isConfigured()) {
+        if (!this.isConfigured() || this.settings.syncStrategy === 'download-only') {
             return;
         }
 
@@ -823,9 +853,6 @@ export default class R2SyncPlugin extends Plugin {
             const relativePath = this.getRelativePath(file.path);
             await this.uploadFileToR2(file, relativePath);
 
-            if (!this.settings.syncedFiles.includes(relativePath)) {
-                this.settings.syncedFiles.push(relativePath);
-            }
             this.markFileSynced(file, relativePath);
             await this.saveSettings();
         } catch (e) {
@@ -859,9 +886,6 @@ export default class R2SyncPlugin extends Plugin {
 
         try {
             await this.uploadFileToR2(file, relativePath);
-            if (!this.settings.syncedFiles.includes(relativePath)) {
-                this.settings.syncedFiles.push(relativePath);
-            }
             this.markFileSynced(file, relativePath);
             await this.saveSettings();
             uploadingNotice.hide();
@@ -952,13 +976,13 @@ export default class R2SyncPlugin extends Plugin {
     async hmacSha256(key: Uint8Array, message: string): Promise<Uint8Array> {
         const msgData = new TextEncoder().encode(message);
         const cryptoKey = await crypto.subtle.importKey(
-            'raw', key, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']
+            'raw', new Uint8Array(key), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']
         );
         const signature = await crypto.subtle.sign('HMAC', cryptoKey, msgData);
         return new Uint8Array(signature);
     }
 
-    arrayBufferToHex(buffer: ArrayBuffer): string {
+    arrayBufferToHex(buffer: ArrayBufferLike): string {
         return Array.from(new Uint8Array(buffer))
             .map(b => b.toString(16).padStart(2, '0'))
             .join('');
@@ -976,10 +1000,12 @@ export default class R2SyncPlugin extends Plugin {
     }
 
     markFileSynced(file: TFile, relativePath: string): void {
+        this.tracked.add(relativePath);
         this.settings.syncedFileMtimes[relativePath] = file.stat.mtime;
     }
 
     removeFileSynced(relativePath: string): void {
+        this.tracked.delete(relativePath);
         delete this.settings.syncedFileMtimes[relativePath];
     }
 
@@ -1065,6 +1091,7 @@ export default class R2SyncPlugin extends Plugin {
     }
 
     async uploadFileToR2(file: TFile, relativePath: string): Promise<void> {
+        if (this.settings.syncStrategy === 'download-only') throw new Error(t(this.settings.language).blocked);
         const i18n = t(this.settings.language);
         const isImage = this.isImageFile(file);
 
@@ -1109,8 +1136,7 @@ export default class R2SyncPlugin extends Plugin {
             const response = await requestUrl({
                 url,
                 method: 'GET',
-                headers,
-                arrayBuffer: isImage
+                headers
             });
 
             if (response.status < 200 || response.status >= 300) {
@@ -1236,6 +1262,10 @@ export default class R2SyncPlugin extends Plugin {
     }
 
     async deleteFromR2(key: string): Promise<void> {
+        if (this.settings.syncStrategy === 'download-only' || !this.tracked.has(key) || !this.getSyncFolder() ||
+            this.app.vault.getAbstractFileByPath(this.getLocalPath(key))) {
+            throw new Error(t(this.settings.language).blocked);
+        }
         const i18n = t(this.settings.language);
         const { url, headers } = await this.createSignature('DELETE', key, '');
 
@@ -1264,9 +1294,7 @@ export default class R2SyncPlugin extends Plugin {
         do {
             pageCount++;
             if (pageCount > MAX_PAGES) {
-                // eslint-disable-next-line no-undef
-                console.warn('R2Sync: Reached max pages limit in listR2Files');
-                break;
+                throw new Error(t(this.settings.language).incomplete);
             }
 
             const { files, nextToken } = await this.listR2FilesPage(continuationToken);
@@ -1342,34 +1370,23 @@ export default class R2SyncPlugin extends Plugin {
                 throw new Error(i18n.listFailed(`${response.status} - ${response.text}`));
             }
 
-            const xml = response.text;
+            const xml = new DOMParser().parseFromString(response.text, 'application/xml');
+            const truncated = xml.querySelector('IsTruncated')?.textContent?.trim();
+            if (xml.documentElement.localName !== 'ListBucketResult' || xml.querySelector('parsererror') ||
+                (truncated !== 'true' && truncated !== 'false')) throw new Error(i18n.incomplete);
             const keys: string[] = [];
-
-            // Parse <Contents> blocks to extract Key and LastModified
-            const contentsRegex = /<Contents>([\s\S]*?)<\/Contents>/g;
-            let contentsMatch;
-            while ((contentsMatch = contentsRegex.exec(xml)) !== null) {
-                const block = contentsMatch[1];
-                const keyMatch = block.match(/<Key>([^<]+)<\/Key>/);
-                if (keyMatch) {
-                    const key = keyMatch[1];
-                    if (key.endsWith('.md')) {
-                        keys.push(key);
-                    } else if (this.settings.syncImages && IMAGE_EXTENSIONS.some(ext => key.toLowerCase().endsWith(`.${ext}`))) {
-                        keys.push(key);
-                    }
+            const objects = Array.from(xml.querySelectorAll('Contents'));
+            const count = xml.querySelector('KeyCount')?.textContent;
+            if (count != null && Number(count) !== objects.length) throw new Error(i18n.incomplete);
+            for (const object of objects) {
+                const key = object.querySelector('Key')?.textContent;
+                if (!key) throw new Error(i18n.incomplete);
+                if (key.endsWith('.md') || (this.settings.syncImages && IMAGE_EXTENSIONS.some(ext => key.toLowerCase().endsWith(`.${ext}`)))) {
+                    keys.push(key);
                 }
             }
-
-            // Check for pagination
-            const isTruncated = xml.includes('<IsTruncated>true</IsTruncated>');
-            let nextToken: string | undefined;
-            if (isTruncated) {
-                const tokenMatch = xml.match(/<NextContinuationToken>([^<]+)<\/NextContinuationToken>/);
-                if (tokenMatch) {
-                    nextToken = tokenMatch[1];
-                }
-            }
+            const nextToken = truncated === 'true' ? xml.querySelector('NextContinuationToken')?.textContent || undefined : undefined;
+            if (truncated === 'true' && (!nextToken || nextToken === continuationToken)) throw new Error(i18n.incomplete);
 
             return { files: keys, nextToken };
         } catch (e) {
@@ -1385,6 +1402,13 @@ class R2SyncSettingTab extends PluginSettingTab {
     constructor(app: App, plugin: R2SyncPlugin) {
         super(app, plugin);
         this.plugin = plugin;
+    }
+
+    private rejectBusyChange(): boolean {
+        if (!this.plugin.busy) return false;
+        new Notice(t(this.plugin.settings.language).syncInProgress);
+        this.display();
+        return true;
     }
 
     display(): void {
@@ -1417,7 +1441,9 @@ class R2SyncSettingTab extends PluginSettingTab {
                 .setPlaceholder('My bucket')
                 .setValue(this.plugin.settings.bucketName)
                 .onChange(async (value) => {
+                    if (this.rejectBusyChange()) return;
                     this.plugin.settings.bucketName = value;
+                    this.plugin.refreshScope();
                     await this.plugin.saveSettings();
                 }));
 
@@ -1428,7 +1454,9 @@ class R2SyncSettingTab extends PluginSettingTab {
                 .setPlaceholder('https://xxx.r2.cloudflarestorage.com')
                 .setValue(this.plugin.settings.endpoint)
                 .onChange(async (value) => {
+                    if (this.rejectBusyChange()) return;
                     this.plugin.settings.endpoint = value;
+                    this.plugin.refreshScope();
                     await this.plugin.saveSettings();
                 }));
 
@@ -1438,6 +1466,7 @@ class R2SyncSettingTab extends PluginSettingTab {
             .addText(text => text
                 .setValue(this.plugin.settings.accessKeyId)
                 .onChange(async (value) => {
+                    if (this.rejectBusyChange()) return;
                     this.plugin.settings.accessKeyId = value;
                     await this.plugin.saveSettings();
                 }));
@@ -1448,6 +1477,7 @@ class R2SyncSettingTab extends PluginSettingTab {
             .addText(text => text
                 .setValue(this.plugin.settings.secretAccessKey)
                 .onChange(async (value) => {
+                    if (this.rejectBusyChange()) return;
                     this.plugin.settings.secretAccessKey = value;
                     await this.plugin.saveSettings();
                 }));
@@ -1459,7 +1489,9 @@ class R2SyncSettingTab extends PluginSettingTab {
                 .setPlaceholder('Notes')
                 .setValue(this.plugin.settings.syncFolder)
                 .onChange(async (value) => {
+                    if (this.rejectBusyChange()) return;
                     this.plugin.settings.syncFolder = value;
+                    this.plugin.refreshScope();
                     await this.plugin.saveSettings();
                 }));
 
@@ -1515,6 +1547,7 @@ class R2SyncSettingTab extends PluginSettingTab {
                 .addOption('remote-first', i18n.strategyRemoteFirst)
                 .setValue(this.plugin.settings.syncStrategy)
                 .onChange(async (value: SyncStrategy) => {
+                    if (this.rejectBusyChange()) return;
                     this.plugin.settings.syncStrategy = value;
                     await this.plugin.saveSettings();
                 }));
@@ -1525,6 +1558,7 @@ class R2SyncSettingTab extends PluginSettingTab {
             .addToggle(toggle => toggle
                 .setValue(this.plugin.settings.syncImages)
                 .onChange(async (value) => {
+                    if (this.rejectBusyChange()) return;
                     this.plugin.settings.syncImages = value;
                     await this.plugin.saveSettings();
                 }));
@@ -1579,11 +1613,13 @@ class AnalyzeModal extends Modal {
     private plugin: R2SyncPlugin;
     private selectedFiles: Set<string> = new Set();
     private checkboxes: Map<string, HTMLInputElement> = new Map();
+    private readonly analysisScope: string | undefined;
 
     constructor(app: App, i18n: typeof en, result: AnalyzeResult, plugin: R2SyncPlugin) {
         super(app);
         this.i18n = i18n;
         this.result = result;
+        this.analysisScope = plugin.settings.syncScope;
         this.plugin = plugin;
     }
 
@@ -1649,12 +1685,12 @@ class AnalyzeModal extends Modal {
 
         const buttonContainer = contentEl.createDiv({ cls: 'r2-sync-modal-buttons' });
 
-        if (this.result.localOnly.length > 0) {
+        if (this.result.localOnly.length > 0 && this.plugin.settings.syncStrategy !== 'download-only') {
             buttonContainer.createEl('button', {
                 text: this.i18n.uploadSelected,
                 cls: 'mod-cta r2-sync-btn-upload'
             }).addEventListener('click', () => {
-                void this.uploadSelected();
+                this.execute(() => this.uploadSelected());
             });
         }
 
@@ -1663,16 +1699,22 @@ class AnalyzeModal extends Modal {
                 text: this.i18n.downloadSelected,
                 cls: 'mod-cta r2-sync-btn-download'
             }).addEventListener('click', () => {
-                void this.downloadSelected();
+                this.execute(() => this.downloadSelected());
             });
         }
 
         if (this.result.deleted.length > 0) {
+            buttonContainer.createEl('button', { text: this.i18n.restoreSelected }).addEventListener('click', () => {
+                this.execute(() => this.downloadSelected('delete'));
+            });
+        }
+
+        if (this.result.deleted.length > 0 && this.plugin.settings.syncStrategy !== 'download-only') {
             buttonContainer.createEl('button', {
                 text: this.i18n.deleteSelected,
                 cls: 'mod-warning r2-sync-btn-delete'
             }).addEventListener('click', () => {
-                void this.deleteSelected();
+                this.confirmDeletion();
             });
         }
 
@@ -1733,6 +1775,31 @@ class AnalyzeModal extends Modal {
         return result;
     }
 
+    private execute(action: () => Promise<void>) {
+        if (this.plugin.busy || this.analysisScope !== this.plugin.settings.syncScope) {
+            new Notice(this.i18n.blocked);
+            return;
+        }
+        void this.plugin.runTransfer(action);
+    }
+
+    private confirmDeletion() {
+        const files = this.getSelectedByAction('delete');
+        if (!files.length) {
+            new Notice(this.i18n.noSelection);
+            return;
+        }
+        const dialog = new Modal(this.app);
+        dialog.contentEl.createEl('p', { text: this.i18n.confirmDelete(files.length) });
+        dialog.contentEl.createEl('pre', { text: files.join('\n') });
+        dialog.contentEl.createEl('button', { text: this.i18n.close }).onclick = () => dialog.close();
+        dialog.contentEl.createEl('button', { text: this.i18n.deleteSelected, cls: 'mod-warning' }).onclick = () => {
+            dialog.close();
+            this.execute(() => this.deleteSelected(files));
+        };
+        dialog.open();
+    }
+
     async uploadSelected() {
         const files = this.getSelectedByAction('upload');
         if (files.length === 0) {
@@ -1751,6 +1818,7 @@ class AnalyzeModal extends Modal {
                     const file = this.app.vault.getAbstractFileByPath(fullPath);
                     if (file instanceof TFile) {
                         await this.plugin.uploadFileToR2(file, path);
+                        this.plugin.markFileSynced(file, path);
                         success++;
                     }
                 } catch (e) {
@@ -1781,8 +1849,8 @@ class AnalyzeModal extends Modal {
         }
     }
 
-    async downloadSelected() {
-        const files = this.getSelectedByAction('download');
+    async downloadSelected(action: 'download' | 'delete' = 'download') {
+        const files = this.getSelectedByAction(action);
         if (files.length === 0) {
             new Notice(this.i18n.noSelection);
             return;
@@ -1795,6 +1863,7 @@ class AnalyzeModal extends Modal {
         try {
             for (const path of files) {
                 try {
+                    if (this.app.vault.getAbstractFileByPath(this.plugin.getLocalPath(path))) throw new Error(this.i18n.blocked);
                     await this.plugin.downloadFileFromR2(path);
                     success++;
                 } catch (e) {
@@ -1825,13 +1894,7 @@ class AnalyzeModal extends Modal {
         }
     }
 
-    async deleteSelected() {
-        const files = this.getSelectedByAction('delete');
-        if (files.length === 0) {
-            new Notice(this.i18n.noSelection);
-            return;
-        }
-
+    private async deleteSelected(files: string[]) {
         const notice = new Notice(this.i18n.syncing, 0);
         let success = 0;
         const errors: string[] = [];
@@ -1840,6 +1903,7 @@ class AnalyzeModal extends Modal {
             for (const path of files) {
                 try {
                     await this.plugin.deleteFromR2(path);
+                    this.plugin.removeFileSynced(path);
                     success++;
                 } catch (e) {
                     const errorMsg = e instanceof Error ? e.message : String(e);
@@ -1847,6 +1911,7 @@ class AnalyzeModal extends Modal {
                 }
             }
 
+            await this.plugin.saveSettings();
             notice.hide();
 
             if (errors.length === 0) {
