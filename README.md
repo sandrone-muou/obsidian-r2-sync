@@ -32,7 +32,7 @@ An Obsidian plugin for multi-device synchronization using Cloudflare R2.
 #### Manual Installation
 
 1. Download the latest version from [Releases](https://github.com/sandrone-muou/r2vault-sync/releases)
-2. Extract to `.obsidian/plugins/r2vault-sync/` directory
+2. Copy `main.js`, `manifest.json`, and `styles.css` to `.obsidian/plugins/rtwo-vault-sync/`. If upgrading, back up the vault and settings and disable the previous plugin first.
 3. Enable the plugin in Obsidian Settings
 
 ### Configuration
@@ -147,7 +147,7 @@ MIT License
 #### 手动安装
 
 1. 从 [Releases](https://github.com/sandrone-muou/r2vault-sync/releases) 下载最新版本
-2. 解压到 `.obsidian/plugins/r2vault-sync/` 目录
+2. 将 `main.js`、`manifest.json` 和 `styles.css` 放入 `.obsidian/plugins/rtwo-vault-sync/`。升级前请备份笔记和设置，停用旧插件，避免两个版本同时同步。
 3. 在 Obsidian 设置中启用插件
 
 ### 配置
@@ -166,7 +166,7 @@ MIT License
 
 #### 2. 配置插件
 
-1. 打开 Obsidian 设置 → R2 同步设置
+1. 打开 Obsidian 设置 → R2 Vault Sync
 2. 填写以下信息：
    - **语言**：界面语言（英文/中文）
    - **存储桶名称**：R2 存储桶名称
@@ -236,10 +236,15 @@ MIT License
 
 ## Changelog
 
+### v1.3.4
+
+- The [manifest rules](https://docs.obsidian.md/Reference/Manifest) exclude digits from plugin IDs. Use `rtwo-vault-sync` for installation, not the GitHub repository name. Reconfigure the plugin and check both copies before enabling automatic sync.
+- 插件 ID 改为仅含小写字母和连字符的 `rtwo-vault-sync`，GitHub 仓库地址不变。新目录不会自动继承旧设置，请重新配置并核对两端内容后再启用自动同步。
+
 ### v1.3.3
 
-- Renamed the community listing to `R2 Vault Sync` to avoid the existing `R2 Sync` listing name.
-- 将社区展示名称更改为 `R2 Vault Sync`，避免与已有 `R2 Sync` 插件名称冲突。
+- Updated the display name to `R2 Vault Sync`.
+- 将显示名称改为 `R2 Vault Sync`。
 
 ### v1.3.2
 

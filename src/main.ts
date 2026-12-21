@@ -5,7 +5,7 @@ type SyncStrategy = 'bidirectional' | 'upload-only' | 'download-only' | 'local-f
 
 const IMAGE_EXTENSIONS = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'bmp', 'ico'];
 
-interface R2SyncSettings {
+interface R2VaultSyncSettings {
     bucketName: string;
     endpoint: string;
     accessKeyId: string;
@@ -22,7 +22,7 @@ interface R2SyncSettings {
     syncedFileMtimes: Record<string, number>;
 }
 
-const DEFAULT_SETTINGS: R2SyncSettings = {
+const DEFAULT_SETTINGS: R2VaultSyncSettings = {
     bucketName: '',
     endpoint: '',
     accessKeyId: '',
@@ -141,7 +141,7 @@ const en = {
 };
 
 const zh = {
-    ribbonTitle: 'R2 同步',
+    ribbonTitle: 'R2 Vault Sync',
     cmdUpload: '上传所有文件到 R2',
     cmdDownload: '从 R2 下载所有文件',
     cmdSync: '双向同步',
@@ -196,7 +196,7 @@ const zh = {
     deleteSuccess: (count: number) => `成功删除 ${count} 个文件`,
     operationFailed: (msg: string) => `操作失败: ${msg}`,
     close: '关闭',
-    settingsTitle: 'R2 同步',
+    settingsTitle: 'R2 Vault Sync',
     bucketName: '存储桶名称',
     bucketNameDesc: 'Cloudflare R2 存储桶名称',
     apiEndpoint: 'API 端点',
@@ -248,8 +248,8 @@ function t(lang: Language) {
     return translations[lang];
 }
 
-export default class R2SyncPlugin extends Plugin {
-    settings: R2SyncSettings;
+export default class R2VaultSyncPlugin extends Plugin {
+    settings: R2VaultSyncSettings;
     syncIntervalId: number | null = null;
     private isSyncing = false;
     private activeTransfers = 0;
@@ -272,7 +272,7 @@ export default class R2SyncPlugin extends Plugin {
 
     async onload() {
         await this.loadSettings();
-        this.addSettingTab(new R2SyncSettingTab(this.app, this));
+        this.addSettingTab(new R2VaultSyncSettingTab(this.app, this));
         this.addCommands();
 
         // Register file menu for right-click upload
@@ -320,7 +320,7 @@ export default class R2SyncPlugin extends Plugin {
     }
 
     async loadSettings() {
-        this.settings = Object.assign({}, DEFAULT_SETTINGS, await this.loadData() as Partial<R2SyncSettings>);
+        this.settings = Object.assign({}, DEFAULT_SETTINGS, await this.loadData() as Partial<R2VaultSyncSettings>);
         this.tracked = new Set(this.settings.syncedFiles);
         this.refreshScope();
     }
@@ -1396,10 +1396,10 @@ export default class R2SyncPlugin extends Plugin {
     }
 }
 
-class R2SyncSettingTab extends PluginSettingTab {
-    plugin: R2SyncPlugin;
+class R2VaultSyncSettingTab extends PluginSettingTab {
+    plugin: R2VaultSyncPlugin;
 
-    constructor(app: App, plugin: R2SyncPlugin) {
+    constructor(app: App, plugin: R2VaultSyncPlugin) {
         super(app, plugin);
         this.plugin = plugin;
     }
@@ -1610,12 +1610,12 @@ interface AnalyzeResult {
 class AnalyzeModal extends Modal {
     private i18n: typeof en;
     private result: AnalyzeResult;
-    private plugin: R2SyncPlugin;
+    private plugin: R2VaultSyncPlugin;
     private selectedFiles: Set<string> = new Set();
     private checkboxes: Map<string, HTMLInputElement> = new Map();
     private readonly analysisScope: string | undefined;
 
-    constructor(app: App, i18n: typeof en, result: AnalyzeResult, plugin: R2SyncPlugin) {
+    constructor(app: App, i18n: typeof en, result: AnalyzeResult, plugin: R2VaultSyncPlugin) {
         super(app);
         this.i18n = i18n;
         this.result = result;
@@ -1625,11 +1625,11 @@ class AnalyzeModal extends Modal {
 
     onOpen() {
         const { contentEl } = this;
-        contentEl.addClass('r2-sync-analyze-modal');
+        contentEl.addClass('rtwo-vault-sync-analyze-modal');
 
         contentEl.createEl('h2', { text: this.i18n.analyzeTitle });
 
-        const summary = contentEl.createDiv({ cls: 'r2-sync-summary' });
+        const summary = contentEl.createDiv({ cls: 'rtwo-vault-sync-summary' });
         summary.createEl('p', {
             text: this.i18n.analyzeSummary(
                 this.result.localCount,
@@ -1647,7 +1647,7 @@ class AnalyzeModal extends Modal {
         if (!hasDiff) {
             contentEl.createEl('p', {
                 text: this.i18n.analyzeNoDiff,
-                cls: 'r2-sync-no-diff'
+                cls: 'rtwo-vault-sync-no-diff'
             });
         } else {
             if (this.result.localOnly.length > 0) {
@@ -1668,27 +1668,27 @@ class AnalyzeModal extends Modal {
         }
 
         if (hasDiff) {
-            const actionBar = contentEl.createDiv({ cls: 'r2-sync-action-bar' });
+            const actionBar = contentEl.createDiv({ cls: 'rtwo-vault-sync-action-bar' });
             actionBar.createEl('button', {
                 text: this.i18n.selectAll,
-                cls: 'r2-sync-btn-select-all'
+                cls: 'rtwo-vault-sync-btn-select-all'
             }).addEventListener('click', () => {
                 this.selectAll();
             });
             actionBar.createEl('button', {
                 text: this.i18n.deselectAll,
-                cls: 'r2-sync-btn-deselect-all'
+                cls: 'rtwo-vault-sync-btn-deselect-all'
             }).addEventListener('click', () => {
                 this.deselectAll();
             });
         }
 
-        const buttonContainer = contentEl.createDiv({ cls: 'r2-sync-modal-buttons' });
+        const buttonContainer = contentEl.createDiv({ cls: 'rtwo-vault-sync-modal-buttons' });
 
         if (this.result.localOnly.length > 0 && this.plugin.settings.syncStrategy !== 'download-only') {
             buttonContainer.createEl('button', {
                 text: this.i18n.uploadSelected,
-                cls: 'mod-cta r2-sync-btn-upload'
+                cls: 'mod-cta rtwo-vault-sync-btn-upload'
             }).addEventListener('click', () => {
                 this.execute(() => this.uploadSelected());
             });
@@ -1697,7 +1697,7 @@ class AnalyzeModal extends Modal {
         if (this.result.remoteOnly.length > 0) {
             buttonContainer.createEl('button', {
                 text: this.i18n.downloadSelected,
-                cls: 'mod-cta r2-sync-btn-download'
+                cls: 'mod-cta rtwo-vault-sync-btn-download'
             }).addEventListener('click', () => {
                 this.execute(() => this.downloadSelected());
             });
@@ -1712,7 +1712,7 @@ class AnalyzeModal extends Modal {
         if (this.result.deleted.length > 0 && this.plugin.settings.syncStrategy !== 'download-only') {
             buttonContainer.createEl('button', {
                 text: this.i18n.deleteSelected,
-                cls: 'mod-warning r2-sync-btn-delete'
+                cls: 'mod-warning rtwo-vault-sync-btn-delete'
             }).addEventListener('click', () => {
                 this.confirmDeletion();
             });
@@ -1726,15 +1726,15 @@ class AnalyzeModal extends Modal {
     }
 
     createSection(container: HTMLElement, title: string, items: string[], cls: string, actionType: string) {
-        const section = container.createDiv({ cls: `r2-sync-section r2-sync-${cls}` });
+        const section = container.createDiv({ cls: `rtwo-vault-sync-section rtwo-vault-sync-${cls}` });
         section.createEl('h3', { text: `${title} (${items.length})` });
 
-        const list = section.createEl('ul', { cls: 'r2-sync-file-list' });
+        const list = section.createEl('ul', { cls: 'rtwo-vault-sync-file-list' });
         for (const item of items) {
-            const li = list.createEl('li', { cls: 'r2-sync-file-item' });
+            const li = list.createEl('li', { cls: 'rtwo-vault-sync-file-item' });
 
             if (actionType !== 'none') {
-                const checkbox = li.createEl('input', { type: 'checkbox', cls: 'r2-sync-checkbox' });
+                const checkbox = li.createEl('input', { type: 'checkbox', cls: 'rtwo-vault-sync-checkbox' });
                 checkbox.dataset.path = item;
                 checkbox.dataset.action = actionType;
                 checkbox.addEventListener('change', () => {
@@ -1747,7 +1747,7 @@ class AnalyzeModal extends Modal {
                 this.checkboxes.set(item, checkbox);
             }
 
-            li.createEl('span', { text: item, cls: 'r2-sync-file-name' });
+            li.createEl('span', { text: item, cls: 'rtwo-vault-sync-file-name' });
         }
     }
 
