@@ -2,7 +2,7 @@
 
 ## Project Structure
 
-R2 Sync is an Obsidian plugin that synchronizes vault files through Cloudflare R2. `src/main.ts` contains the plugin entry point, settings, sync logic, and UI. Keep visual styles in `styles.css`. `manifest.json` identifies the plugin and its minimum Obsidian version; `versions.json` records release compatibility. Edit TypeScript rather than the generated `main.js` bundle.
+R2 Vault Sync is an Obsidian plugin that synchronizes vault files through Cloudflare R2. `src/main.ts` contains the plugin entry point, settings, sync logic, and UI. Keep visual styles in `styles.css`. `manifest.json` identifies the plugin and its minimum Obsidian version; `versions.json` records release compatibility. Edit TypeScript rather than the generated `main.js` bundle.
 
 ## Build and Local Development
 
@@ -13,7 +13,7 @@ Use pnpm 9.0.0 as specified in `package.json`. The preinstall hook rejects other
 - `pnpm lint` checks `src/main.ts` using ESLint and `eslint.config.mjs`.
 - `pnpm build` creates the minified production bundle with esbuild.
 
-Copy `main.js`, `manifest.json`, and `styles.css` into `<test-vault>/.obsidian/plugins/r2vault-sync/`. Enable R2 Sync in Obsidian’s Community plugins settings. After rebuilding, replace the bundle and reload the plugin.
+Copy `main.js`, `manifest.json`, and `styles.css` into `<test-vault>/.obsidian/plugins/r2vault-sync/`. Enable R2 Vault Sync in Obsidian’s Community plugins settings. After rebuilding, replace the bundle and reload the plugin.
 
 ## Coding Style and Naming
 

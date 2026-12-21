@@ -39,7 +39,7 @@ const DEFAULT_SETTINGS: R2SyncSettings = {
 }
 
 const en = {
-    ribbonTitle: 'R2 sync',
+    ribbonTitle: 'R2 Vault Sync',
     cmdUpload: 'Upload all files to R2',
     cmdDownload: 'Download all files from R2',
     cmdSync: 'Bidirectional sync',
@@ -94,7 +94,7 @@ const en = {
     deleteSuccess: (count: number) => `Successfully deleted ${count} file(s)`,
     operationFailed: (msg: string) => `Operation failed: ${msg}`,
     close: 'Close',
-    settingsTitle: 'R2 sync',
+    settingsTitle: 'R2 Vault Sync',
     bucketName: 'Bucket name',
     bucketNameDesc: 'Cloudflare R2 bucket name',
     apiEndpoint: 'API endpoint',

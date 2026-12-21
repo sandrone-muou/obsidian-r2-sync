@@ -1,4 +1,4 @@
-# R2 Sync
+# R2 Vault Sync
 
 [English](#english) | [中文](#中文)
 
@@ -51,7 +51,7 @@ An Obsidian plugin for multi-device synchronization using Cloudflare R2.
 
 #### 2. Configure Plugin
 
-1. Open Obsidian Settings → R2 Sync Settings
+1. Open Obsidian Settings → R2 Vault Sync Settings
 2. Fill in the following:
    - **Language**: Interface language (English/Chinese)
    - **Bucket Name**: R2 bucket name
@@ -235,6 +235,11 @@ MIT License
 ---
 
 ## Changelog
+
+### v1.3.3
+
+- Renamed the community listing to `R2 Vault Sync` to avoid the existing `R2 Sync` listing name.
+- 将社区展示名称更改为 `R2 Vault Sync`，避免与已有 `R2 Sync` 插件名称冲突。
 
 ### v1.3.2
 

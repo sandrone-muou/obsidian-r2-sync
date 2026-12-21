@@ -1,6 +1,6 @@
 {
   "name": "r2vault-sync",
-  "version": "1.3.2",
+  "version": "1.3.3",
   "description": "通过 Cloudflare R2 实现 Obsidian 多端同步的插件",
   "main": "main.js",
   "scripts": {
