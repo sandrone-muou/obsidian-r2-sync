@@ -31,8 +31,8 @@ An Obsidian plugin for multi-device synchronization using Cloudflare R2.
 
 #### Manual Installation
 
-1. Download the latest version from [Releases](https://github.com/sandrone-muou/obsidian-r2-sync/releases)
-2. Extract to `.obsidian/plugins/r2-sync/` directory
+1. Download the latest version from [Releases](https://github.com/sandrone-muou/r2vault-sync/releases)
+2. Extract to `.obsidian/plugins/r2vault-sync/` directory
 3. Enable the plugin in Obsidian Settings
 
 ### Configuration
@@ -146,8 +146,8 @@ MIT License
 
 #### 手动安装
 
-1. 从 [Releases](https://github.com/sandrone-muou/obsidian-r2-sync/releases) 下载最新版本
-2. 解压到 `.obsidian/plugins/r2-sync/` 目录
+1. 从 [Releases](https://github.com/sandrone-muou/r2vault-sync/releases) 下载最新版本
+2. 解压到 `.obsidian/plugins/r2vault-sync/` 目录
 3. 在 Obsidian 设置中启用插件
 
 ### 配置
@@ -235,6 +235,11 @@ MIT License
 ---
 
 ## Changelog
+
+### v1.3.2
+
+- Changed the plugin ID to `r2vault-sync` for community directory uniqueness. The new plugin ID uses a separate Obsidian plugin folder; back up settings and reconfigure R2 credentials after installation.
+- 为满足社区目录 ID 唯一性要求，将插件 ID 更改为 `r2vault-sync`。新 ID 会使用独立的 Obsidian 插件目录；安装后请备份设置并重新配置 R2 凭据。
 
 ### v1.3.1
 
