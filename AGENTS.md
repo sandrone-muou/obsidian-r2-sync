@@ -13,11 +13,11 @@ Use pnpm 9.0.0 as specified in `package.json`. The preinstall hook rejects other
 - `pnpm lint` checks `src/main.ts` using ESLint and `eslint.config.mjs`.
 - `pnpm build` creates the minified production bundle with esbuild.
 
-Copy `main.js`, `manifest.json`, and `styles.css` into `<test-vault>/.obsidian/plugins/r2vault-sync/`. Enable R2 Vault Sync in Obsidian’s Community plugins settings. After rebuilding, replace the bundle and reload the plugin.
+Copy `main.js`, `manifest.json`, and `styles.css` into `<test-vault>/.obsidian/plugins/rtwo-vault-sync/`. The plugin ID uses letters and hyphens only, unlike the GitHub repository name. Enable R2 Vault Sync in Obsidian’s Community plugins settings. After rebuilding, replace the bundle and reload the plugin.
 
 ## Coding Style and Naming
 
-Use four-space indentation, single quotes, and semicolons in TypeScript. Use PascalCase for types and classes (`R2SyncSettings`), camelCase for methods and fields (`syncInterval`), and uppercase snake case for constants (`DEFAULT_SETTINGS`). Respect `strictNullChecks` and `noImplicitAny` in `tsconfig.json`. Update both English and Chinese strings when changing user-facing text.
+Use four-space indentation, single quotes, and semicolons in TypeScript. Use PascalCase for types and classes (`R2VaultSyncSettings`), camelCase for methods and fields (`syncInterval`), and uppercase snake case for constants (`DEFAULT_SETTINGS`). Respect `strictNullChecks` and `noImplicitAny` in `tsconfig.json`. Update both English and Chinese strings when changing user-facing text.
 
 ## Testing Guidelines
 
