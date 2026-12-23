@@ -1,4 +1,4 @@
-# R2 Vault Sync
+# R2 Sync
 
 [English](#english) | [中文](#中文)
 
@@ -31,8 +31,8 @@ An Obsidian plugin for multi-device synchronization using Cloudflare R2.
 
 #### Manual Installation
 
-1. Download the latest version from [Releases](https://github.com/sandrone-muou/r2vault-sync/releases)
-2. Copy `main.js`, `manifest.json`, and `styles.css` to `.obsidian/plugins/rtwo-vault-sync/`. If upgrading, back up the vault and settings and disable the previous plugin first.
+1. Download the latest version from [Releases](https://github.com/sandrone-muou/obsidian-r2-sync/releases)
+2. Extract to `.obsidian/plugins/r2-sync/` directory
 3. Enable the plugin in Obsidian Settings
 
 ### Configuration
@@ -51,7 +51,7 @@ An Obsidian plugin for multi-device synchronization using Cloudflare R2.
 
 #### 2. Configure Plugin
 
-1. Open Obsidian Settings → R2 Vault Sync Settings
+1. Open Obsidian Settings → R2 Sync Settings
 2. Fill in the following:
    - **Language**: Interface language (English/Chinese)
    - **Bucket Name**: R2 bucket name
@@ -146,8 +146,8 @@ MIT License
 
 #### 手动安装
 
-1. 从 [Releases](https://github.com/sandrone-muou/r2vault-sync/releases) 下载最新版本
-2. 将 `main.js`、`manifest.json` 和 `styles.css` 放入 `.obsidian/plugins/rtwo-vault-sync/`。升级前请备份笔记和设置，停用旧插件，避免两个版本同时同步。
+1. 从 [Releases](https://github.com/sandrone-muou/obsidian-r2-sync/releases) 下载最新版本
+2. 解压到 `.obsidian/plugins/r2-sync/` 目录
 3. 在 Obsidian 设置中启用插件
 
 ### 配置
@@ -166,7 +166,7 @@ MIT License
 
 #### 2. 配置插件
 
-1. 打开 Obsidian 设置 → R2 Vault Sync
+1. 打开 Obsidian 设置 → R2 同步设置
 2. 填写以下信息：
    - **语言**：界面语言（英文/中文）
    - **存储桶名称**：R2 存储桶名称
@@ -235,21 +235,6 @@ MIT License
 ---
 
 ## Changelog
-
-### v1.3.4
-
-- The [manifest rules](https://docs.obsidian.md/Reference/Manifest) exclude digits from plugin IDs. Use `rtwo-vault-sync` for installation, not the GitHub repository name. Reconfigure the plugin and check both copies before enabling automatic sync.
-- 插件 ID 改为仅含小写字母和连字符的 `rtwo-vault-sync`，GitHub 仓库地址不变。新目录不会自动继承旧设置，请重新配置并核对两端内容后再启用自动同步。
-
-### v1.3.3
-
-- Updated the display name to `R2 Vault Sync`.
-- 将显示名称改为 `R2 Vault Sync`。
-
-### v1.3.2
-
-- Changed the plugin ID to `r2vault-sync` for community directory uniqueness. The new plugin ID uses a separate Obsidian plugin folder; back up settings and reconfigure R2 credentials after installation.
-- 为满足社区目录 ID 唯一性要求，将插件 ID 更改为 `r2vault-sync`。新 ID 会使用独立的 Obsidian 插件目录；安装后请备份设置并重新配置 R2 凭据。
 
 ### v1.3.1
 
